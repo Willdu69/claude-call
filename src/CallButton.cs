@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -9,8 +10,8 @@ using System.Windows.Automation;
 /// <remarks>Buttons are found by their English names: change them here if the app renames them.</remarks>
 static class CallButton
 {
-    const string EndName = "End call";
-    static readonly string[] StartNames = { "Talk to Claude", "Use voice mode" };
+    const string StopName = "Stop";
+    static readonly string[] StartNames = { "Talk to Claude", "Use voice mode" }, EndNames = { "End call", "End voice mode" }, MicrophoneNames = { "Turn off microphone", "Turn on microphone" };
     const string App = @"shell:AppsFolder\Claude_pzs8sxrjxfjjc!Claude";
     const int TimeoutMs = 15000, RetryMs = 50, PatienceMs = 1000;
     const int SW_RESTORE = 9;
@@ -19,26 +20,28 @@ static class CallButton
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
 
-    static readonly Condition StartOrEnd = new AndCondition(
+    static readonly Condition CallControls = new AndCondition(
         new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
         new PropertyCondition(AutomationElement.IsEnabledProperty, true),
-        new OrCondition(StartNames.Concat(new[] { EndName }).Select(name => (Condition)new PropertyCondition(AutomationElement.NameProperty, name)).ToArray()));
+        new OrCondition(StartNames.Concat(EndNames).Concat(MicrophoneNames).Concat(new[] { StopName }).Select(name => (Condition)new PropertyCondition(AutomationElement.NameProperty, name)).ToArray()));
 
     static readonly TreeWalker PageOf = new TreeWalker(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document));
 
     /// <summary>Makes the app list its buttons, which is slow the first time only.</summary>
     public static void WarmUp()
     {
-        FindButton(FindWindow());
+        FindControls(FindWindow());
     }
 
     /// <summary>Ends the call in progress, leaving the windows as they are; else starts one.</summary>
     /// <param name="isAppShown">Whether starting a call brings the app to the front. An app without a window, or whose button stays missing, is shown either way.</param>
+    /// <remarks>A call whose button is missing at first may end by other means meanwhile: none is started then.</remarks>
     /// <returns>Whether a call was started, rather than ended; null when no button showed up in time.</returns>
     public static bool? Toggle(bool isAppShown)
     {
         var watch = Stopwatch.StartNew();
         var isShown = false;
+        var isEnding = false;
         while (watch.ElapsedMilliseconds < TimeoutMs)
         {
             var window = FindWindow();
@@ -46,6 +49,8 @@ static class CallButton
             {
                 var button = FindFreshButton(window);
                 var isInCall = button != null && IsEnd(button);
+                isEnding |= button == null && CallAudio.IsListening();
+                if (isEnding && button != null && !isInCall) return false;
                 var needsApp = isAppShown || window == IntPtr.Zero || (button == null && watch.ElapsedMilliseconds > PatienceMs);
                 if (!isInCall && !isShown && needsApp) { ShowApp(window); isShown = true; }
                 if (button != null)
@@ -76,16 +81,17 @@ static class CallButton
     static AutomationElement FindFreshButton(IntPtr window)
     {
         const int settleMs = 600, refreshMs = 30;
-        var button = FindButton(window);
-        if (button == null) return null;
+        var anyControl = FindControls(window).FirstOrDefault();
+        if (anyControl == null) return null;
         var isListening = CallAudio.IsListening();
-        var page = PageOf.GetParent(button);
+        var page = PageOf.GetParent(anyControl);
+        AutomationElement button;
         var watch = Stopwatch.StartNew();
         do
         {
             Refresh(page);
             Thread.Sleep(refreshMs);
-            button = FindButton(window);
+            button = ChooseButton(FindControls(window));
         }
         while ((button == null || IsEnd(button) != isListening) && watch.ElapsedMilliseconds < settleMs);
         return button;
@@ -100,13 +106,28 @@ static class CallButton
 
     static bool IsEnd(AutomationElement button)
     {
-        return button.Current.Name == EndName;
+        return !StartNames.Contains(button.Current.Name);
     }
 
-    static AutomationElement FindButton(IntPtr window)
+    static List<AutomationElement> FindControls(IntPtr window)
     {
-        try { return window == IntPtr.Zero ? null : AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants, StartOrEnd); }
-        catch (ElementNotAvailableException) { return null; }
+        try { return window == IntPtr.Zero ? new List<AutomationElement>() : AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, CallControls).Cast<AutomationElement>().ToList(); }
+        catch (ElementNotAvailableException) { return new List<AutomationElement>(); }
+    }
+
+    /// <returns>The button that ends the call if there is one, else the one that starts it; null without either.</returns>
+    static AutomationElement ChooseButton(List<AutomationElement> controls)
+    {
+        return controls.FirstOrDefault(control => EndNames.Contains(control.Current.Name))
+            ?? FindStopOfCall(controls)
+            ?? controls.FirstOrDefault(control => StartNames.Contains(control.Current.Name));
+    }
+
+    /// <summary>A chat ends its call with a plain "Stop", right after the microphone's button; any other one interrupts an answer.</summary>
+    static AutomationElement FindStopOfCall(List<AutomationElement> controls)
+    {
+        var next = controls.SkipWhile(control => !MicrophoneNames.Contains(control.Current.Name)).Skip(1).FirstOrDefault();
+        return next != null && next.Current.Name == StopName ? next : null;
     }
 
     static void ShowApp(IntPtr window)

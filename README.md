@@ -11,7 +11,7 @@ Press **Page Up**: the Claude desktop app comes to the front and a call starts i
 ## Requirements
 
 - Windows 10 or 11, 64-bit
-- The [Claude desktop app](https://claude.com/download), in English, with voice calls available in your sessions (the **Talk to Claude** button)
+- The [Claude desktop app](https://claude.com/download), in English, with voice available: the **Talk to Claude** button in Code, or **Use voice mode** in a chat
 
 There is nothing else to install: the program is built with the C# compiler that comes with Windows.
 
@@ -29,7 +29,7 @@ This builds `ClaudeCall.exe`, puts a **Claude Call** shortcut on your desktop, s
 
 | You want to | Do this |
 |---|---|
-| Start a call | Open a session in Claude, then press Page Up |
+| Start a call | Open a Code session or a chat in Claude, then press Page Up |
 | End the call | Press Page Up again |
 | Open the settings | Click the Claude Call icon by the clock, or double-click the desktop shortcut |
 | Turn the program off | Right-click the icon by the clock, then **Quit** |
