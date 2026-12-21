@@ -4,7 +4,7 @@ using Microsoft.Win32;
 /// <summary>What the user chose, kept in the registry under their own account.</summary>
 static class Settings
 {
-    const string Home = @"HKEY_CURRENT_USER\Software\ClaudeCall", KeyValue = "Hotkey", DictationKeyValue = "DictationHotkey", BackgroundValue = "StartsInBackground", SendsValue = "SendsDictation";
+    const string Home = @"HKEY_CURRENT_USER\Software\ClaudeCall", KeyValue = "Hotkey", DictationKeyValue = "DictationHotkey", BackgroundValue = "StartsInBackground", SendsValue = "SendsDictation", HoldsValue = "HoldsDictation";
     const string StartupPath = @"Software\Microsoft\Windows\CurrentVersion\Run", StartupValue = "ClaudeCall";
 
     /// <summary>Whether a key was ever saved.</summary>
@@ -34,6 +34,13 @@ static class Settings
     {
         get { return (Registry.GetValue(Home, BackgroundValue, 0) as int? ?? 0) != 0; }
         set { Registry.SetValue(Home, BackgroundValue, value ? 1 : 0); }
+    }
+
+    /// <summary>Whether dictation lasts while the key is held, rather than until it is pressed again.</summary>
+    public static bool HoldsDictation
+    {
+        get { return (Registry.GetValue(Home, HoldsValue, 0) as int? ?? 0) != 0; }
+        set { Registry.SetValue(Home, HoldsValue, value ? 1 : 0); }
     }
 
     /// <summary>Whether Windows starts the program when the user signs in.</summary>

@@ -66,6 +66,41 @@ sealed class Hotkey
     }
 }
 
+/// <summary>Which keys are held now, from every key press and release.</summary>
+/// <remarks>A key this program takes is hidden from <c>GetAsyncKeyState</c>, but not from a keyboard hook.</remarks>
+static class HeldKeys
+{
+    const int WH_KEYBOARD_LL = 13, WM_KEYDOWN = 0x100, WM_KEYUP = 0x101, WM_SYSKEYDOWN = 0x104, WM_SYSKEYUP = 0x105;
+
+    delegate IntPtr HookProc(int code, IntPtr message, IntPtr data);
+
+    static readonly bool[] Held = new bool[256];
+    static readonly HookProc Track = TrackKey; // WARNING: kept here so the collector leaves it to Windows
+
+    [DllImport("user32.dll")] static extern IntPtr SetWindowsHookEx(int id, HookProc hook, IntPtr module, uint thread);
+    [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr message, IntPtr data);
+    [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string name);
+
+    /// <summary>Starts following the keys. Call it once, from a thread with a message loop.</summary>
+    public static void Watch()
+    {
+        SetWindowsHookEx(WH_KEYBOARD_LL, Track, GetModuleHandle(null), 0);
+    }
+
+    public static bool IsHeld(Key key)
+    {
+        return Held[KeyInterop.VirtualKeyFromKey(key) & 0xFF];
+    }
+
+    static IntPtr TrackKey(int code, IntPtr message, IntPtr data)
+    {
+        var kind = (int)message;
+        if (code >= 0 && (kind == WM_KEYDOWN || kind == WM_SYSKEYDOWN || kind == WM_KEYUP || kind == WM_SYSKEYUP))
+            Held[Marshal.ReadInt32(data) & 0xFF] = kind == WM_KEYDOWN || kind == WM_SYSKEYDOWN;
+        return CallNextHookEx(IntPtr.Zero, code, message, data);
+    }
+}
+
 /// <summary>One key this program takes from every other app.</summary>
 sealed class HotkeyListener
 {

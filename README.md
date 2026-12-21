@@ -31,7 +31,7 @@ This builds `ClaudeCall.exe`, puts a **Claude Call** shortcut on your desktop, s
 |---|---|
 | Start a call | Open a Code session or a chat in Claude, then press Page Up |
 | End the call | Press Page Up again |
-| Dictate a message | Press Page Down, speak, then press it again: the message is sent |
+| Dictate a message | Press Page Down, speak, then press it again: the message is sent. Or hold it while you speak, if you ticked that |
 | Open the settings | Click the Claude Call icon by the clock, or double-click the desktop shortcut |
 | Turn the program off | Right-click the icon by the clock, then **Quit** |
 | Turn it on again | Double-click the desktop shortcut |
@@ -50,6 +50,7 @@ It shows whenever the Claude app listens to your microphone, so also while you d
 
 - **Call key**: click it, then press the key or combination you want, such as `F9` or `Ctrl + Alt + C`. Keys used for typing need Ctrl, Alt or Windows with them.
 - **Dictation key**: Page Down unless you pick another. It presses the app's **Dictate** button, then **Finish dictating**.
+- **Dictate only while the key is held**: dictation ends when you let go, instead of at the next press. Off until you tick it.
 - **Send the message when dictation ends**: once the words are in the message box, it presses **Send**. On until you untick it.
 - **Start without opening the Claude window**: the keys leave the window as it is, even minimized. The call or the dictation starts in the session that window last showed. If Claude has no window at all, it opens anyway. Off until you tick it.
 - **Launch when Windows starts**: off until you tick it.

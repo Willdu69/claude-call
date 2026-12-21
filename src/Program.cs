@@ -23,7 +23,7 @@ sealed class Program : Application
     {
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         listener = new HotkeyListener(1, () => Toggle("call", () => CallButton.Toggle(!Settings.StartsInBackground)));
-        dictationListener = new HotkeyListener(2, () => Toggle("dictation", () => DictationButton.Toggle(!Settings.StartsInBackground, Settings.SendsDictation)));
+        dictationListener = new HotkeyListener(2, () => Toggle("dictation", Dictate));
         trayIcon = BuildTrayIcon(ShowSettings, Shutdown);
         Exit += (sender, e) => trayIcon.Dispose();
     }
@@ -70,8 +70,17 @@ sealed class Program : Application
             if (!held.Item1.TryListen(held.Item2)) Tell(held.Item2.Label + " is already used by another program. Pick another key in the settings.");
         var hotkey = Settings.Hotkey;
         if (!Settings.HasHotkey) { Settings.Hotkey = hotkey; ShowSettings(); }
+        HeldKeys.Watch();
         CallAudio.Watch(levels => Dispatcher.BeginInvoke((Action)(() => overlay.Follow(levels))));
         Task.Run((Action)CallButton.WarmUp);
+    }
+
+    /// <summary>Toggles dictation, or dictates while the key is held, as chosen in the settings.</summary>
+    static bool? Dictate()
+    {
+        return Settings.HoldsDictation
+            ? DictationButton.Hold(Settings.DictationHotkey.Key, !Settings.StartsInBackground, Settings.SendsDictation)
+            : DictationButton.Toggle(!Settings.StartsInBackground, Settings.SendsDictation);
     }
 
     /// <remarks>Away from the window's thread, which draws the overlay meanwhile. A press during another is ignored.</remarks>

@@ -28,6 +28,7 @@ sealed class SettingsWindow : Window
         var column = new StackPanel { Margin = new Thickness(24, 20, 24, 24) };
         foreach (var element in callKey.Elements.Concat(dictationKey.Elements).Concat(new[]
         {
+            BuildBox("Dictate only while the key is held", Settings.HoldsDictation, isChecked => Settings.HoldsDictation = isChecked),
             BuildBox("Send the message when dictation ends", Settings.SendsDictation, isChecked => Settings.SendsDictation = isChecked),
             BuildBox("Start without opening the Claude window", Settings.StartsInBackground, isChecked => Settings.StartsInBackground = isChecked),
             BuildBox("Launch when Windows starts", Settings.LaunchesAtStartup, isChecked => Settings.LaunchesAtStartup = isChecked)

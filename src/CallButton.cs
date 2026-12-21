@@ -60,7 +60,7 @@ static class CallButton
                 if (!isInCall && !isShown && needsApp) { ShowApp(window); isShown = true; }
                 if (button != null)
                 {
-                    ((InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+                    Click(button);
                     return !isInCall;
                 }
             }
@@ -70,12 +70,21 @@ static class CallButton
         return null;
     }
 
+    /// <summary>Presses a plain button, or one that stays pressed, such as Dictate.</summary>
+    internal static void Click(AutomationElement button)
+    {
+        object pattern;
+        if (button.TryGetCurrentPattern(InvokePattern.Pattern, out pattern)) ((InvokePattern)pattern).Invoke();
+        else ((TogglePattern)button.GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+    }
+
     internal static Condition EnabledButtons(IEnumerable<string> names)
     {
+        var named = names.Select(name => (Condition)new PropertyCondition(AutomationElement.NameProperty, name)).ToArray();
         return new AndCondition(
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
             new PropertyCondition(AutomationElement.IsEnabledProperty, true),
-            new OrCondition(names.Select(name => (Condition)new PropertyCondition(AutomationElement.NameProperty, name)).ToArray()));
+            named.Length == 1 ? named[0] : new OrCondition(named));
     }
 
     internal static IntPtr FindWindow()
