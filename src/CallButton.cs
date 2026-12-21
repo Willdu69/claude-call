@@ -20,17 +20,14 @@ static class CallButton
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
 
-    static readonly Condition CallControls = new AndCondition(
-        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
-        new PropertyCondition(AutomationElement.IsEnabledProperty, true),
-        new OrCondition(StartNames.Concat(EndNames).Concat(MicrophoneNames).Concat(new[] { StopName }).Select(name => (Condition)new PropertyCondition(AutomationElement.NameProperty, name)).ToArray()));
+    static readonly Condition CallControls = EnabledButtons(StartNames.Concat(EndNames).Concat(MicrophoneNames).Concat(new[] { StopName }));
 
-    static readonly TreeWalker PageOf = new TreeWalker(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document));
+    internal static readonly TreeWalker PageOf = new TreeWalker(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document));
 
     /// <summary>Makes the app list its buttons, which is slow the first time only.</summary>
     public static void WarmUp()
     {
-        FindControls(FindWindow());
+        FindControls(FindWindow(), CallControls);
     }
 
     /// <summary>Ends the call in progress, leaving the windows as they are; else starts one.</summary>
@@ -38,6 +35,14 @@ static class CallButton
     /// <remarks>A call whose button is missing at first may end by other means meanwhile: none is started then.</remarks>
     /// <returns>Whether a call was started, rather than ended; null when no button showed up in time.</returns>
     public static bool? Toggle(bool isAppShown)
+    {
+        return Press(isAppShown, CallControls, ChooseButton, IsEnd);
+    }
+
+    /// <summary>Like <see cref="Toggle"/>, for any pair of buttons that start and end something the microphone hears.</summary>
+    /// <param name="controls">Every button <paramref name="choose"/> looks at.</param>
+    /// <param name="isEnd">Whether a button ends, rather than starts.</param>
+    internal static bool? Press(bool isAppShown, Condition controls, Func<List<AutomationElement>, AutomationElement> choose, Func<AutomationElement, bool> isEnd)
     {
         var watch = Stopwatch.StartNew();
         var isShown = false;
@@ -47,8 +52,8 @@ static class CallButton
             var window = FindWindow();
             try
             {
-                var button = FindFreshButton(window);
-                var isInCall = button != null && IsEnd(button);
+                var button = FindFreshButton(window, controls, choose, isEnd);
+                var isInCall = button != null && isEnd(button);
                 isEnding |= button == null && CallAudio.IsListening();
                 if (isEnding && button != null && !isInCall) return false;
                 var needsApp = isAppShown || window == IntPtr.Zero || (button == null && watch.ElapsedMilliseconds > PatienceMs);
@@ -65,7 +70,15 @@ static class CallButton
         return null;
     }
 
-    static IntPtr FindWindow()
+    internal static Condition EnabledButtons(IEnumerable<string> names)
+    {
+        return new AndCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+            new PropertyCondition(AutomationElement.IsEnabledProperty, true),
+            new OrCondition(names.Select(name => (Condition)new PropertyCondition(AutomationElement.NameProperty, name)).ToArray()));
+    }
+
+    internal static IntPtr FindWindow()
     {
         foreach (var process in Process.GetProcessesByName("claude"))
             using (process)
@@ -78,10 +91,10 @@ static class CallButton
 
     /// <summary>The button as it is now: while the window is minimized or covered, the app goes on listing the one from before.</summary>
     /// <remarks>The new one is known by agreeing with the microphone. They may never agree, as during dictation: the wait is short.</remarks>
-    static AutomationElement FindFreshButton(IntPtr window)
+    static AutomationElement FindFreshButton(IntPtr window, Condition controls, Func<List<AutomationElement>, AutomationElement> choose, Func<AutomationElement, bool> isEnd)
     {
         const int settleMs = 600, refreshMs = 30;
-        var anyControl = FindControls(window).FirstOrDefault();
+        var anyControl = FindControls(window, controls).FirstOrDefault();
         if (anyControl == null) return null;
         var isListening = CallAudio.IsListening();
         var page = PageOf.GetParent(anyControl);
@@ -91,14 +104,14 @@ static class CallButton
         {
             Refresh(page);
             Thread.Sleep(refreshMs);
-            button = ChooseButton(FindControls(window));
+            button = choose(FindControls(window, controls));
         }
-        while ((button == null || IsEnd(button) != isListening) && watch.ElapsedMilliseconds < settleMs);
+        while ((button == null || isEnd(button) != isListening) && watch.ElapsedMilliseconds < settleMs);
         return button;
     }
 
     /// <summary>Asks the page to scroll to itself: nothing moves, but the app lists its buttons anew.</summary>
-    static void Refresh(AutomationElement page)
+    internal static void Refresh(AutomationElement page)
     {
         object scroll;
         if (page != null && page.TryGetCurrentPattern(ScrollItemPattern.Pattern, out scroll)) ((ScrollItemPattern)scroll).ScrollIntoView();
@@ -109,9 +122,9 @@ static class CallButton
         return !StartNames.Contains(button.Current.Name);
     }
 
-    static List<AutomationElement> FindControls(IntPtr window)
+    internal static List<AutomationElement> FindControls(IntPtr window, Condition controls)
     {
-        try { return window == IntPtr.Zero ? new List<AutomationElement>() : AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, CallControls).Cast<AutomationElement>().ToList(); }
+        try { return window == IntPtr.Zero ? new List<AutomationElement>() : AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants, controls).Cast<AutomationElement>().ToList(); }
         catch (ElementNotAvailableException) { return new List<AutomationElement>(); }
     }
 

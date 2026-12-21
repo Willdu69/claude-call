@@ -18,7 +18,7 @@ sealed class Hotkey
         { Key.PageUp, "Page Up" }, { Key.PageDown, "Page Down" }, { Key.Return, "Enter" }, { Key.Back, "Backspace" }, { Key.PrintScreen, "Print Screen" }, { Key.Scroll, "Scroll Lock" }
     };
 
-    public static readonly Hotkey Default = new Hotkey(ModifierKeys.None, Key.PageUp);
+    public static readonly Hotkey Default = new Hotkey(ModifierKeys.None, Key.PageUp), DictationDefault = new Hotkey(ModifierKeys.None, Key.PageDown);
 
     public Hotkey(ModifierKeys modifiers, Key key)
     {
@@ -66,16 +66,19 @@ sealed class Hotkey
     }
 }
 
-/// <summary>The one key this program takes from every other app.</summary>
+/// <summary>One key this program takes from every other app.</summary>
 sealed class HotkeyListener
 {
-    const int WM_HOTKEY = 0x312, Id = 1;
+    const int WM_HOTKEY = 0x312;
     const uint MOD_NOREPEAT = 0x4000;
 
+    readonly int id;
     readonly Action onPressed;
 
-    public HotkeyListener(Action onPressed)
+    /// <param name="id">Tells this key from the program's other ones.</param>
+    public HotkeyListener(int id, Action onPressed)
     {
+        this.id = id;
         this.onPressed = onPressed;
         ComponentDispatcher.ThreadPreprocessMessage += HandleMessage;
     }
@@ -88,17 +91,17 @@ sealed class HotkeyListener
     public bool TryListen(Hotkey hotkey)
     {
         Release();
-        return RegisterHotKey(IntPtr.Zero, Id, (uint)hotkey.Modifiers | MOD_NOREPEAT, (uint)KeyInterop.VirtualKeyFromKey(hotkey.Key));
+        return RegisterHotKey(IntPtr.Zero, id, (uint)hotkey.Modifiers | MOD_NOREPEAT, (uint)KeyInterop.VirtualKeyFromKey(hotkey.Key));
     }
 
     public void Release()
     {
-        UnregisterHotKey(IntPtr.Zero, Id);
+        UnregisterHotKey(IntPtr.Zero, id);
     }
 
     void HandleMessage(ref MSG message, ref bool handled)
     {
-        if (message.message != WM_HOTKEY) return;
+        if (message.message != WM_HOTKEY || (int)message.wParam != id) return;
         handled = true;
         onPressed();
     }

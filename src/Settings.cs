@@ -4,16 +4,29 @@ using Microsoft.Win32;
 /// <summary>What the user chose, kept in the registry under their own account.</summary>
 static class Settings
 {
-    const string Home = @"HKEY_CURRENT_USER\Software\ClaudeCall", KeyValue = "Hotkey", BackgroundValue = "StartsInBackground";
+    const string Home = @"HKEY_CURRENT_USER\Software\ClaudeCall", KeyValue = "Hotkey", DictationKeyValue = "DictationHotkey", BackgroundValue = "StartsInBackground", SendsValue = "SendsDictation";
     const string StartupPath = @"Software\Microsoft\Windows\CurrentVersion\Run", StartupValue = "ClaudeCall";
 
     /// <summary>Whether a key was ever saved.</summary>
-    public static bool HasHotkey { get { return Hotkey.FromText(ReadHotkeyText()) != null; } }
+    public static bool HasHotkey { get { return Hotkey.FromText(ReadText(KeyValue)) != null; } }
 
     public static Hotkey Hotkey
     {
-        get { return Hotkey.FromText(ReadHotkeyText()) ?? Hotkey.Default; }
+        get { return Hotkey.FromText(ReadText(KeyValue)) ?? Hotkey.Default; }
         set { Registry.SetValue(Home, KeyValue, value.ToText()); }
+    }
+
+    public static Hotkey DictationHotkey
+    {
+        get { return Hotkey.FromText(ReadText(DictationKeyValue)) ?? Hotkey.DictationDefault; }
+        set { Registry.SetValue(Home, DictationKeyValue, value.ToText()); }
+    }
+
+    /// <summary>Whether finishing a dictation sends the message. On until unticked.</summary>
+    public static bool SendsDictation
+    {
+        get { return (Registry.GetValue(Home, SendsValue, 1) as int? ?? 1) != 0; }
+        set { Registry.SetValue(Home, SendsValue, value ? 1 : 0); }
     }
 
     /// <summary>Whether starting a call leaves the Claude window as it is, even minimized.</summary>
@@ -39,8 +52,8 @@ static class Settings
 
     static string StartupCommand { get { return "\"" + Assembly.GetExecutingAssembly().Location + "\""; } }
 
-    static string ReadHotkeyText()
+    static string ReadText(string value)
     {
-        return Registry.GetValue(Home, KeyValue, null) as string;
+        return Registry.GetValue(Home, value, null) as string;
     }
 }

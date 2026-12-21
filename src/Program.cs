@@ -13,7 +13,7 @@ sealed class Program : Application
 {
     const string Name = "Claude Call", InstanceId = "ClaudeCall", ShowSettingsId = "ClaudeCall.ShowSettings";
 
-    readonly HotkeyListener listener;
+    readonly HotkeyListener listener, dictationListener;
     readonly Forms.NotifyIcon trayIcon;
     readonly Overlay overlay = new Overlay();
     SettingsWindow settings;
@@ -22,7 +22,8 @@ sealed class Program : Application
     Program()
     {
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        listener = new HotkeyListener(ToggleCall);
+        listener = new HotkeyListener(1, () => Toggle("call", () => CallButton.Toggle(!Settings.StartsInBackground)));
+        dictationListener = new HotkeyListener(2, () => Toggle("dictation", () => DictationButton.Toggle(!Settings.StartsInBackground, Settings.SendsDictation)));
         trayIcon = BuildTrayIcon(ShowSettings, Shutdown);
         Exit += (sender, e) => trayIcon.Dispose();
     }
@@ -53,9 +54,9 @@ sealed class Program : Application
         return icon;
     }
 
-    static string Describe(bool? isStarted, long tookMs)
+    static string Describe(string what, bool? isStarted, long tookMs)
     {
-        return isStarted == null ? "no call button found" : (isStarted.Value ? "call started, " : "call ended, ") + tookMs + " ms";
+        return isStarted == null ? "no " + what + " button found" : what + (isStarted.Value ? " started, " : " ended, ") + tookMs + " ms";
     }
 
     static void RecordLastRun(string outcome)
@@ -65,15 +66,17 @@ sealed class Program : Application
 
     void Begin()
     {
+        foreach (var held in new[] { Tuple.Create(listener, Settings.Hotkey), Tuple.Create(dictationListener, Settings.DictationHotkey) })
+            if (!held.Item1.TryListen(held.Item2)) Tell(held.Item2.Label + " is already used by another program. Pick another key in the settings.");
         var hotkey = Settings.Hotkey;
-        if (!listener.TryListen(hotkey)) Tell(hotkey.Label + " is already used by another program. Pick another key in the settings.");
         if (!Settings.HasHotkey) { Settings.Hotkey = hotkey; ShowSettings(); }
         CallAudio.Watch(levels => Dispatcher.BeginInvoke((Action)(() => overlay.Follow(levels))));
         Task.Run((Action)CallButton.WarmUp);
     }
 
     /// <remarks>Away from the window's thread, which draws the overlay meanwhile. A press during another is ignored.</remarks>
-    void ToggleCall()
+    /// <param name="what">What <paramref name="press"/> starts or ends, such as "call".</param>
+    void Toggle(string what, Func<bool?> press)
     {
         if (Interlocked.Exchange(ref isToggling, 1) == 1) return;
         Task.Run(() =>
@@ -81,18 +84,18 @@ sealed class Program : Application
             try
             {
                 var watch = Stopwatch.StartNew();
-                var isStarted = CallButton.Toggle(!Settings.StartsInBackground);
-                Dispatcher.BeginInvoke((Action)(() => ShowOutcome(isStarted)));
-                RecordLastRun(Describe(isStarted, watch.ElapsedMilliseconds));
+                var isStarted = press();
+                Dispatcher.BeginInvoke((Action)(() => ShowOutcome(what, isStarted)));
+                RecordLastRun(Describe(what, isStarted, watch.ElapsedMilliseconds));
             }
             catch (Exception error) { RecordLastRun("failed: " + error); }
             finally { Interlocked.Exchange(ref isToggling, 0); }
         });
     }
 
-    void ShowOutcome(bool? isStarted)
+    void ShowOutcome(string what, bool? isStarted)
     {
-        if (isStarted == null) Tell("No call button in the Claude window. Open a session first.");
+        if (isStarted == null) Tell("No " + what + " button in the Claude window. Open a session first.");
         else overlay.Expect(isStarted.Value);
     }
 
@@ -100,7 +103,7 @@ sealed class Program : Application
     {
         if (settings == null)
         {
-            settings = new SettingsWindow(listener);
+            settings = new SettingsWindow(listener, dictationListener);
             settings.Closed += (sender, e) => settings = null;
             settings.Show();
         }

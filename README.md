@@ -31,6 +31,7 @@ This builds `ClaudeCall.exe`, puts a **Claude Call** shortcut on your desktop, s
 |---|---|
 | Start a call | Open a Code session or a chat in Claude, then press Page Up |
 | End the call | Press Page Up again |
+| Dictate a message | Press Page Down, speak, then press it again: the message is sent |
 | Open the settings | Click the Claude Call icon by the clock, or double-click the desktop shortcut |
 | Turn the program off | Right-click the icon by the clock, then **Quit** |
 | Turn it on again | Double-click the desktop shortcut |
@@ -48,7 +49,9 @@ It shows whenever the Claude app listens to your microphone, so also while you d
 ![The settings window](images/settings.png)
 
 - **Call key**: click it, then press the key or combination you want, such as `F9` or `Ctrl + Alt + C`. Keys used for typing need Ctrl, Alt or Windows with them.
-- **Start calls without opening the Claude window**: the key leaves the window as it is, even minimized. The call starts in the session that window last showed. If Claude has no window at all, it opens anyway. Off until you tick it.
+- **Dictation key**: Page Down unless you pick another. It presses the app's **Dictate** button, then **Finish dictating**.
+- **Send the message when dictation ends**: once the words are in the message box, it presses **Send**. On until you untick it.
+- **Start without opening the Claude window**: the keys leave the window as it is, even minimized. The call or the dictation starts in the session that window last showed. If Claude has no window at all, it opens anyway. Off until you tick it.
 - **Launch when Windows starts**: off until you tick it.
 
 Changes apply at once.
@@ -60,6 +63,7 @@ Changes apply at once.
 | [`Program.cs`](src/Program.cs) | Ties everything together, with the icon by the clock |
 | [`Hotkey.cs`](src/Hotkey.cs) | Takes the key from Windows (`RegisterHotKey`) |
 | [`CallButton.cs`](src/CallButton.cs) | Finds and presses the app's call button through UI Automation, the interface screen readers use. A minimized or covered app stops updating what it lists there, so it is asked to refresh first |
+| [`DictationButton.cs`](src/DictationButton.cs) | Does the same for dictation, then presses Send |
 | [`CallAudio.cs`](src/CallAudio.cs) | Reads how loud you and Claude are from the meters of Windows' volume mixer |
 | [`Overlay.cs`](src/Overlay.cs) | Draws the animated pill |
 | [`SettingsWindow.cs`](src/SettingsWindow.cs), [`Settings.cs`](src/Settings.cs) | The settings, kept in the registry under `HKEY_CURRENT_USER\Software\ClaudeCall` |

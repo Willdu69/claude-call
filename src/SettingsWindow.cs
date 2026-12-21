@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -10,16 +11,12 @@ sealed class SettingsWindow : Window
 {
     static readonly Brush Paper = Freeze(0x26, 0x26, 0x24), Raised = Freeze(0x36, 0x36, 0x33), Ink = Freeze(0xF5, 0xF4, 0xEF), Faint = Freeze(0xB0, 0xAE, 0xA5), Blue = Freeze(0x6A, 0xA9, 0xF4);
 
-    readonly HotkeyListener listener;
-    readonly Button keyButton;
-    readonly TextBlock hint;
-    bool isRecording;
+    readonly KeyField callKey, dictationKey;
 
-    public SettingsWindow(HotkeyListener listener)
+    public SettingsWindow(HotkeyListener listener, HotkeyListener dictationListener)
     {
-        this.listener = listener;
-        keyButton = BuildKeyButton();
-        hint = new TextBlock { Foreground = Faint, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), MinHeight = 36 };
+        callKey = new KeyField("Call key", "Press it anywhere to start a call, and again to end it.", listener, () => Settings.Hotkey, chosen => Settings.Hotkey = chosen);
+        dictationKey = new KeyField("Dictation key", "Press it anywhere to dictate in the message box, and again to finish.", dictationListener, () => Settings.DictationHotkey, chosen => Settings.DictationHotkey = chosen);
         Title = "Claude Call";
         Background = Paper;
         Foreground = Ink;
@@ -28,29 +25,29 @@ sealed class SettingsWindow : Window
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.CanMinimize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Content = BuildContent(keyButton, hint,
-            BuildBox("Start calls without opening the Claude window", Settings.StartsInBackground, isChecked => Settings.StartsInBackground = isChecked),
-            BuildBox("Launch when Windows starts", Settings.LaunchesAtStartup, isChecked => Settings.LaunchesAtStartup = isChecked));
-        keyButton.Click += (sender, e) => StartRecording();
-        keyButton.LostKeyboardFocus += (sender, e) => { if (isRecording) StopRecording(Settings.Hotkey); };
-        ShowHotkey(Settings.Hotkey, "Press it anywhere to start a call, and again to end it.");
+        var column = new StackPanel { Margin = new Thickness(24, 20, 24, 24) };
+        foreach (var element in callKey.Elements.Concat(dictationKey.Elements).Concat(new[]
+        {
+            BuildBox("Send the message when dictation ends", Settings.SendsDictation, isChecked => Settings.SendsDictation = isChecked),
+            BuildBox("Start without opening the Claude window", Settings.StartsInBackground, isChecked => Settings.StartsInBackground = isChecked),
+            BuildBox("Launch when Windows starts", Settings.LaunchesAtStartup, isChecked => Settings.LaunchesAtStartup = isChecked)
+        }))
+            column.Children.Add(element);
+        Content = column;
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
-        if (!isRecording) { base.OnPreviewKeyDown(e); return; }
+        var recording = callKey.IsRecording ? callKey : dictationKey.IsRecording ? dictationKey : null;
+        if (recording == null) { base.OnPreviewKeyDown(e); return; }
         e.Handled = true;
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        if (IsModifier(key)) return;
-        var pressed = new Hotkey(Keyboard.Modifiers, key);
-        if (key == Key.Escape && pressed.Modifiers == ModifierKeys.None) StopRecording(Settings.Hotkey);
-        else if (!pressed.IsSafe) hint.Text = pressed.Label + " is used for typing: hold Ctrl or Alt with it.";
-        else StopRecording(pressed);
+        recording.Take(e.Key == Key.System ? e.SystemKey : e.Key);
     }
 
     protected override void OnClosed(EventArgs e)
     {
-        if (isRecording) StopRecording(Settings.Hotkey);
+        callKey.Cancel();
+        dictationKey.Cancel();
         base.OnClosed(e);
     }
 
@@ -88,44 +85,78 @@ sealed class SettingsWindow : Window
         return box;
     }
 
-    static UIElement BuildContent(Button keyButton, TextBlock hint, params CheckBox[] boxes)
+    /// <summary>A key to pick by pressing it, with its title and a line that says what it does.</summary>
+    sealed class KeyField
     {
-        var column = new StackPanel { Margin = new Thickness(24, 20, 24, 24) };
-        column.Children.Add(new TextBlock { Text = "Call key", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
-        column.Children.Add(keyButton);
-        column.Children.Add(hint);
-        foreach (var box in boxes) column.Children.Add(box);
-        return column;
-    }
+        readonly string title, purpose;
+        readonly HotkeyListener listener;
+        readonly Func<Hotkey> saved;
+        readonly Action<Hotkey> save;
+        readonly Button button = BuildKeyButton();
+        readonly TextBlock hint = new TextBlock { Foreground = Faint, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), MinHeight = 36 };
 
-    void StartRecording()
-    {
-        isRecording = true;
-        listener.Release();
-        keyButton.Content = "Press a key…";
-        keyButton.BorderBrush = Blue;
-        hint.Text = "A key alone, such as Page Up or F9, or with Ctrl, Alt or Shift. Esc to cancel.";
-        keyButton.Focus();
-    }
-
-    void StopRecording(Hotkey chosen)
-    {
-        isRecording = false;
-        if (listener.TryListen(chosen))
+        public KeyField(string title, string purpose, HotkeyListener listener, Func<Hotkey> saved, Action<Hotkey> save)
         {
-            Settings.Hotkey = chosen;
-            ShowHotkey(chosen, "Press it anywhere to start a call, and again to end it.");
-            return;
+            this.title = title;
+            this.purpose = purpose;
+            this.listener = listener;
+            this.saved = saved;
+            this.save = save;
+            button.Click += (sender, e) => StartRecording();
+            button.LostKeyboardFocus += (sender, e) => Cancel();
+            Show(saved(), purpose);
         }
-        listener.TryListen(Settings.Hotkey);
-        ShowHotkey(Settings.Hotkey, chosen.Label + " is already used by another program: pick another key.");
-    }
 
-    void ShowHotkey(Hotkey hotkey, string message)
-    {
-        keyButton.Content = hotkey.Label;
-        keyButton.BorderBrush = Raised;
-        AutomationProperties.SetName(keyButton, "Call key: " + hotkey.Label);
-        hint.Text = message;
+        public bool IsRecording { get; private set; }
+
+        public UIElement[] Elements
+        {
+            get { return new UIElement[] { new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 8) }, button, hint }; }
+        }
+
+        public void Take(Key key)
+        {
+            if (IsModifier(key)) return;
+            var pressed = new Hotkey(Keyboard.Modifiers, key);
+            if (key == Key.Escape && pressed.Modifiers == ModifierKeys.None) Cancel();
+            else if (!pressed.IsSafe) hint.Text = pressed.Label + " is used for typing: hold Ctrl or Alt with it.";
+            else StopRecording(pressed);
+        }
+
+        public void Cancel()
+        {
+            if (IsRecording) StopRecording(saved());
+        }
+
+        void StartRecording()
+        {
+            IsRecording = true;
+            listener.Release();
+            button.Content = "Press a key…";
+            button.BorderBrush = Blue;
+            hint.Text = "A key alone, such as Page Up or F9, or with Ctrl, Alt or Shift. Esc to cancel.";
+            button.Focus();
+        }
+
+        void StopRecording(Hotkey chosen)
+        {
+            IsRecording = false;
+            if (listener.TryListen(chosen))
+            {
+                save(chosen);
+                Show(chosen, purpose);
+                return;
+            }
+            listener.TryListen(saved());
+            Show(saved(), chosen.Label + " is already used, by another program or the other key: pick another one.");
+        }
+
+        void Show(Hotkey hotkey, string message)
+        {
+            button.Content = hotkey.Label;
+            button.BorderBrush = Raised;
+            AutomationProperties.SetName(button, title + ": " + hotkey.Label);
+            hint.Text = message;
+        }
     }
 }
