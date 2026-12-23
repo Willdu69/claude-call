@@ -11,11 +11,23 @@ Press **Page Up**: the Claude desktop app comes to the front and a call starts i
 ## Requirements
 
 - Windows 10 or 11, 64-bit
-- The [Claude desktop app](https://claude.com/download), in English, with voice available: the **Talk to Claude** button in Code, or **Use voice mode** in a chat
+- The [Claude desktop app](https://claude.com/download), in any of its languages, with voice available: the **Talk to Claude** button in Code, or **Use voice mode** in a chat
 
-There is nothing else to install: the program is built with the C# compiler that comes with Windows.
+There is nothing else to install.
 
 ## Install
+
+1. Download [**ClaudeCall.exe**](https://github.com/Willdu69/claude-call/releases/latest/download/ClaudeCall.exe).
+2. Put it in a folder of its own, somewhere it can stay, such as `Documents\Claude Call`.
+3. Double-click it: the settings open, and its icon appears by the clock.
+
+The program is not signed, so Windows may say it "protected your PC". Click **More info**, then **Run anyway**. If you would rather not, build it yourself.
+
+To update, quit the program and replace the file with the new one. Your settings are kept.
+
+### Build it yourself
+
+It is built with the C# compiler that comes with Windows:
 
 ```powershell
 git clone https://github.com/Willdu69/claude-call.git
@@ -32,9 +44,9 @@ This builds `ClaudeCall.exe`, puts a **Claude Call** shortcut on your desktop, s
 | Start a call | Open a Code session or a chat in Claude, then press Page Up |
 | End the call | Press Page Up again |
 | Dictate a message | Press Page Down, speak, then press it again: the message is sent. Or hold it while you speak, if you ticked that |
-| Open the settings | Click the Claude Call icon by the clock, or double-click the desktop shortcut |
+| Open the settings | Click the Claude Call icon by the clock, or double-click `ClaudeCall.exe` again |
 | Turn the program off | Right-click the icon by the clock, then **Quit** |
-| Turn it on again | Double-click the desktop shortcut |
+| Turn it on again | Double-click `ClaudeCall.exe`, or its desktop shortcut |
 
 While the program runs, its key is taken in every app, so Page Up no longer scrolls. Once it is off, the key works as usual again.
 
@@ -65,6 +77,7 @@ Changes apply at once.
 | [`Hotkey.cs`](src/Hotkey.cs) | Takes the key from Windows (`RegisterHotKey`) |
 | [`CallButton.cs`](src/CallButton.cs) | Finds and presses the app's call button through UI Automation, the interface screen readers use. A minimized or covered app stops updating what it lists there, so it is asked to refresh first |
 | [`DictationButton.cs`](src/DictationButton.cs) | Does the same for dictation, then presses Send |
+| [`ButtonNames.cs`](src/ButtonNames.cs) | What the app calls its buttons in each of its 10 languages. All are looked for at once, so there is no language to choose |
 | [`CallAudio.cs`](src/CallAudio.cs) | Reads how loud you and Claude are from the meters of Windows' volume mixer |
 | [`Overlay.cs`](src/Overlay.cs) | Draws the animated pill |
 | [`SettingsWindow.cs`](src/SettingsWindow.cs), [`Settings.cs`](src/Settings.cs) | The settings, kept in the registry under `HKEY_CURRENT_USER\Software\ClaudeCall` |
@@ -75,12 +88,12 @@ It runs on your machine only: it makes no network request and **records no sound
 
 ## Uninstall
 
-Untick **Launch when Windows starts**, quit the program, then delete the folder and the desktop shortcut.
+Untick **Launch when Windows starts**, quit the program, then delete its folder, and the desktop shortcut if you built it yourself.
 
 ## Troubleshooting
 
 `last-run.txt`, next to the program, says what the last key press did and how long it took.
 
-- **"No call button in the Claude window"**: open a session first. If one is open, the app may have renamed its buttons, or be in another language: change the names at the top of `src/CallButton.cs` and run `install.ps1` again.
+- **"No call button in the Claude window"**: open a session first. If one is open, the app may have renamed its buttons: [build it yourself](#build-it-yourself), changing the names in `src/ButtonNames.cs` first.
 - **"Already used by another program"**: pick another key in the settings.
 - **The app is never found**: only the packaged version of Claude, installed under `WindowsApps`, is recognised.

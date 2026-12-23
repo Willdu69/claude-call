@@ -1,0 +1,19 @@
+# Publishes ClaudeCall.exe when a version tag is pushed: git tag v1.0.0; git push origin v1.0.0
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+      - run: .\build.ps1
+      - run: gh release create $env:GITHUB_REF_NAME ClaudeCall.exe --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
