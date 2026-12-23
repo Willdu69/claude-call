@@ -7,12 +7,9 @@ using System.Windows.Automation;
 using System.Windows.Input;
 
 /// <summary>The dictation button of the message box shown in the Claude app, and the button that sends that message.</summary>
-/// <remarks>Buttons are found by their English names: change them here if the app renames them.</remarks>
 static class DictationButton
 {
-    /// <remarks>"Turn on microphone" also unmutes a call: no button is pressed during one.</remarks>
-    static readonly string[] StartNames = { "Dictate", "Turn on microphone" }, EndNames = { "Finish dictating", "Stop dictation" }, CallNames = { "End call", "End voice mode" }, SendNames = { "Send message", "Send" };
-    static readonly Condition Controls = CallButton.EnabledButtons(StartNames.Concat(EndNames).Concat(CallNames)), Start = CallButton.EnabledButtons(StartNames), Send = CallButton.EnabledButtons(SendNames);
+    static readonly Condition Controls = CallButton.EnabledButtons(ButtonNames.Dictate, ButtonNames.UnmuteMicrophone, ButtonNames.EndDictation, ButtonNames.EndCall), Start = CallButton.EnabledButtons(ButtonNames.Dictate, ButtonNames.UnmuteMicrophone), Send = CallButton.EnabledButtons(ButtonNames.Send);
 
     /// <summary>Finishes the dictation in progress, and sends the message if asked; else starts one.</summary>
     /// <param name="isAppShown">Whether starting brings the app to the front.</param>
@@ -44,15 +41,16 @@ static class DictationButton
         return isStarted;
     }
 
+    /// <remarks>"Turn on microphone" starts some dictations, but also unmutes a call: no button is pressed during one.</remarks>
     static AutomationElement Choose(List<AutomationElement> controls)
     {
-        if (controls.Any(control => CallNames.Contains(control.Current.Name))) return null;
+        if (controls.Any(control => CallButton.IsNamed(control, ButtonNames.EndCall) || CallButton.IsInCall(control))) return null;
         return controls.FirstOrDefault(IsEnd) ?? controls.FirstOrDefault();
     }
 
     static bool IsEnd(AutomationElement button)
     {
-        return EndNames.Contains(button.Current.Name);
+        return CallButton.IsNamed(button, ButtonNames.EndDictation);
     }
 
     /// <summary>Waits for the words to be written, which the dictation button tells by coming back, then presses the nearest send button.</summary>
