@@ -2,7 +2,9 @@
 
 One key to start or end a voice call with Claude, from anywhere in Windows, and a small animated overlay while you are on it.
 
-![The overlay: quiet, you speaking, Claude speaking](images/overlay.png)
+![Page Up starts a call, the bars turn blue when you speak and orange when Claude does, Page Up ends it](images/demo.gif)
+
+*The real overlay, with simulated sound levels.*
 
 Press **Page Up**: the Claude desktop app comes to the front and a call starts in the session it shows. It can also stay in the background: see [the settings](#the-settings). Press it again, from any app, and the call ends.
 
