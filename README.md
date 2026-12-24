@@ -97,3 +97,7 @@ Untick **Launch when Windows starts**, quit the program, then delete its folder,
 - **"No call button in the Claude window"**: open a session first. If one is open, the app may have renamed its buttons: [build it yourself](#build-it-yourself), changing the names in `src/ButtonNames.cs` first.
 - **"Already used by another program"**: pick another key in the settings.
 - **The app is never found**: only the packaged version of Claude, installed under `WindowsApps`, is recognised.
+
+## License
+
+[MIT](LICENSE)
